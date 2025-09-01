@@ -1,0 +1,1255 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Live Map & Zones - TaxiBook Admin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+    <h1 class="h2">Live Driver Map & Zone Management</h1>
+    <div class="btn-toolbar mb-2 mb-md-0">
+        <div class="btn-group me-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="toggleFilters()">
+                <i class="bi bi-funnel"></i> Filters
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-info" onclick="toggleDriverList()">
+                <i class="bi bi-list"></i> Driver List
+            </button>
+        </div>
+        <div class="btn-group">
+            <button type="button" class="btn btn-sm btn-success" onclick="openAddZoneModal()">
+                <i class="bi bi-plus-circle"></i> Add Zone
+            </button>
+            <button type="button" class="btn btn-sm btn-info" onclick="refreshZones()">
+                <i class="bi bi-geo-alt"></i> Refresh Zones
+            </button>
+            <button type="button" class="btn btn-sm btn-primary" onclick="refreshDrivers()">
+                <i class="bi bi-arrow-clockwise"></i> Refresh Drivers
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Filters Panel -->
+<div class="card mb-3" id="filters-panel" style="display: none;">
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-3">
+                <label for="statusFilter" class="form-label">Status</label>
+                <select class="form-select" id="statusFilter" onchange="applyFilters()">
+                    <option value="">All Status</option>
+                    <option value="online">Online</option>
+                    <option value="busy">Busy</option>
+                    <option value="offline">Offline</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="companyFilter" class="form-label">Company</label>
+                <select class="form-select" id="companyFilter" onchange="applyFilters()">
+                    <option value="">All Companies</option>
+                    <option value="A1 Taxi">A1 Taxi</option>
+                    <option value="Blue Cab">Blue Cab</option>
+                    <option value="Green Ride">Green Ride</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="zoneFilter" class="form-label">Zone</label>
+                <select class="form-select" id="zoneFilter" onchange="applyFilters()">
+                    <option value="">All Zones</option>
+                    <!-- Zones will be populated dynamically -->
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="vehicleFilter" class="form-label">Vehicle Type</label>
+                <select class="form-select" id="vehicleFilter" onchange="applyFilters()">
+                    <option value="">All Types</option>
+                    <option value="hatchback">Hatchback</option>
+                    <option value="sedan">Sedan</option>
+                    <option value="suv">SUV</option>
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Map Container -->
+    <div class="col-md-9">
+        <div class="card">
+            <div class="card-body p-0">
+                <div id="map" style="height: 600px; width: 100%;"></div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Driver List & Zone Management Panel -->
+    <div class="col-md-3" id="driver-list-panel">
+        <!-- Driver List -->
+        <div class="card mb-3">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-people"></i> Active Drivers
+                    <span class="badge bg-primary ms-2" id="driver-count">0</span>
+                </h5>
+            </div>
+            <div class="card-body p-0" style="max-height: 250px; overflow-y: auto;">
+                <div id="driver-list-container">
+                    <div class="text-center py-3">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Zone Management Panel -->
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-geo-alt"></i> Zone Management
+                    <span class="badge bg-info ms-2" id="zone-count">0</span>
+                </h5>
+            </div>
+            <div class="card-body p-0" style="max-height: 250px; overflow-y: auto;">
+                <div id="zones-container">
+                    <div class="text-center py-3">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-2 text-muted">Loading zones...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Driver Details Modal -->
+<div class="modal fade" id="driverDetailsModal" tabindex="-1" aria-labelledby="driverDetailsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="driverDetailsModalLabel">Driver Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="driver-details-content">
+                <!-- Content will be loaded here -->
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+<!-- Zone Management Modals -->
+<div class="modal fade" id="zoneModal" tabindex="-1" aria-labelledby="zoneModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="zoneModalLabel">Add Zone</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="zoneForm">
+                <div class="modal-body">
+                    <input type="hidden" id="zoneId" name="zone_id">
+                    <div class="mb-3">
+                        <label for="zoneName" class="form-label">Zone Name</label>
+                        <input type="text" class="form-control" id="zoneName" name="zone_name" required>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="centerLat" class="form-label">Center Latitude</label>
+                                <input type="number" class="form-control" id="centerLat" name="center_lat" step="0.000001" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="centerLng" class="form-label">Center Longitude</label>
+                                <input type="number" class="form-control" id="centerLng" name="center_lng" step="0.000001" required>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="radiusKm" class="form-label">Radius (km)</label>
+                                <input type="number" class="form-control" id="radiusKm" name="radius_km" step="0.1" min="0.1" max="50" value="5.0" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <div class="form-check mt-4">
+                                    <input class="form-check-input" type="checkbox" id="isActive" name="is_active" checked>
+                                    <label class="form-check-label" for="isActive">
+                                        Active Zone
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="saveZoneBtn">
+                        <i class="bi bi-save"></i> Save Zone
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="deleteZoneModal" tabindex="-1" aria-labelledby="deleteZoneModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deleteZoneModalLabel">Delete Zone</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    Are you sure you want to delete this zone? This action cannot be undone.
+                </div>
+                <div id="deleteZoneInfo"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" id="confirmDeleteBtn" onclick="confirmDeleteZone()">
+                    <i class="bi bi-trash"></i> Delete Zone
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block scripts %}
+<script>
+let map;
+let markers = [];
+let driversData = [];
+let filteredDrivers = [];
+let autoRefreshInterval;
+let isAutoRefresh = true;
+let selectedZoneId = null;
+
+// Company colors for markers
+const companyColors = {
+    'A1 Taxi': '#dc3545',      // Red
+    'Blue Cab': '#007bff',     // Blue
+    'Green Ride': '#28a745',   // Green
+    'default': '#6c757d'       // Gray
+};
+
+function initMap() {
+    // Initialize map centered on Chennai (where the drivers are)
+    map = new google.maps.Map(document.getElementById('map'), {
+        zoom: 12,
+        center: { lat: 13.0827, lng: 80.2707 }, // Chennai coordinates (where drivers are located)
+        mapTypeId: 'roadmap',
+        styles: [
+            {
+                featureType: 'poi',
+                elementType: 'labels',
+                stylers: [{ visibility: 'off' }]
+            }
+        ]
+    });
+    
+    console.log('Map initialized, center: 13.0827, 80.2707');
+    
+    // Start auto refresh
+    startAutoRefresh();
+    
+    // Initial load
+    refreshDrivers();
+    refreshZones();
+    loadZonesOnMap();
+    
+    // Load zones for filter
+    loadZones();
+}
+
+function refreshDrivers() {
+    console.log('🚀 Refreshing drivers...');
+    fetch('/admin/api/live_driver_locations')
+        .then(response => {
+            console.log('📡 Response status:', response.status);
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            console.log('📊 Driver data received:', data);
+            if (data.status === 'success') {
+                driversData = data.data.drivers;
+                console.log('👥 Total drivers:', driversData.length);
+                
+                // Clear any existing error messages on successful load
+                const existingErrors = document.querySelectorAll('.alert-danger');
+                existingErrors.forEach(alert => alert.remove());
+                
+                // Handle case when no drivers are available
+                if (driversData.length === 0) {
+                    console.log('ℹ️ No drivers currently available');
+                    // Don't show error, just clear map and show empty state
+                    displayDriversOnMap([]);
+                    return;
+                }
+                
+                // Debug each driver
+                driversData.forEach((driver, index) => {
+                    console.log(`🚗 Driver ${index + 1}:`, {
+                        name: driver.name,
+                        lat: driver.current_lat,
+                        lng: driver.current_lng,
+                        online: driver.is_online,
+                        hasLocation: !!(driver.current_lat && driver.current_lng)
+                    });
+                });
+                
+                // Filter to only drivers with location data for debugging
+                const driversWithLocation = driversData.filter(d => d.current_lat && d.current_lng);
+                console.log('📍 Drivers with location:', driversWithLocation.length);
+                console.log('🎯 About to call applyFilters()');
+                applyFilters();
+            } else {
+                console.error('❌ API error:', data.message);
+                showError('Failed to load driver locations: ' + data.message);
+            }
+        })
+        .catch(error => {
+            console.error('🚨 Network error:', error);
+            showError('Network error occurred: ' + error.message);
+        });
+}
+
+function displayDriversOnMap(drivers) {
+    console.log('🗺️ Displaying drivers on map:', drivers.length);
+    
+    // Clear existing markers
+    console.log('🧹 Clearing existing markers:', markers.length);
+    markers.forEach(marker => marker.setMap(null));
+    markers = [];
+    
+    // Show empty state message if no drivers
+    if (drivers.length === 0) {
+        showEmptyDriverState();
+        displayDriverList(drivers);
+        document.getElementById('driver-count').textContent = '0';
+        return;
+    }
+    
+    // Clear empty state message if it exists
+    clearEmptyDriverState();
+    
+    // Add new markers (only for drivers with location data)
+    console.log('➕ Adding new markers...');
+    drivers.forEach((driver, index) => {
+        if (driver.current_lat && driver.current_lng) {
+            console.log(`📍 Creating marker ${index + 1} for ${driver.name} at (${driver.current_lat}, ${driver.current_lng})`);
+            try {
+                const marker = createDriverMarker(driver);
+                markers.push(marker);
+                console.log(`✅ Marker created successfully for ${driver.name}`);
+            } catch (error) {
+                console.error(`❌ Error creating marker for ${driver.name}:`, error);
+            }
+        } else {
+            console.log(`ℹ️ Driver ${driver.name} is online but has no location data - will show in list only`);
+        }
+    });
+    
+    console.log('📊 Total markers created:', markers.length);
+    console.log('🎯 Map object:', map);
+    
+    // Update driver list
+    console.log('📝 Updating driver list...');
+    displayDriverList(drivers);
+    
+    // Update count
+    document.getElementById('driver-count').textContent = drivers.length;
+    console.log('🏁 displayDriversOnMap completed');
+}
+
+function createDriverMarker(driver) {
+    const position = { lat: parseFloat(driver.current_lat), lng: parseFloat(driver.current_lng) };
+    console.log(`🎯 Creating marker for ${driver.name} at position:`, position);
+    console.log('🗺️ Map object available:', !!map);
+    
+    // Validate coordinates
+    if (isNaN(position.lat) || isNaN(position.lng)) {
+        console.error(`❌ Invalid coordinates for ${driver.name}:`, position);
+        return null;
+    }
+    
+    // Determine marker color based on status
+    let color = '#28a745'; // Green for online
+    if (!driver.is_online) {
+        color = '#dc3545'; // Red for offline
+    } else if (driver.out_of_zone) {
+        color = '#ffc107'; // Yellow for out of zone
+    }
+    
+    // Make stale locations semi-transparent
+    let fillOpacity = 0.9;
+    if (driver.is_stale) {
+        fillOpacity = 0.5; // Semi-transparent for stale locations
+        console.log(`⏰ Driver ${driver.name} has stale location data`);
+    }
+    
+    console.log(`🎨 Marker color for ${driver.name}:`, color, '(Online:', driver.is_online, ', Out of zone:', driver.out_of_zone, ')');
+    
+    // Create marker with custom icon
+    const marker = new google.maps.Marker({
+        position: position,
+        map: map,
+        title: `${driver.name} (${driver.car_number || 'Unknown'})`,
+        icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 10,
+            fillColor: color,
+            fillOpacity: fillOpacity,
+            strokeColor: '#ffffff',
+            strokeWeight: 3
+        },
+        animation: google.maps.Animation.DROP
+    });
+    
+    console.log('✅ Marker created successfully for', driver.name, '- Position on map:', marker.getPosition().toString());
+    
+    // Create info window
+    const infoWindow = new google.maps.InfoWindow({
+        content: createInfoWindowContent(driver)
+    });
+    
+    // Add hover and click listeners
+    marker.addListener('mouseover', () => {
+        infoWindow.open(map, marker);
+    });
+    
+    marker.addListener('click', () => {
+        // Close all other info windows
+        markers.forEach(m => {
+            if (m.infoWindow) {
+                m.infoWindow.close();
+            }
+        });
+        
+        infoWindow.open(map, marker);
+    });
+    
+    // Store info window reference
+    marker.infoWindow = infoWindow;
+    
+    return marker;
+}
+
+function createInfoWindowContent(driver) {
+    const statusText = driver.is_online ? 
+        (driver.out_of_zone ? 'Online (Out of Zone)' : 'Online') : 'Offline';
+    const statusColor = driver.is_online ? 
+        (driver.out_of_zone ? '#ffc107' : '#28a745') : '#dc3545';
+    
+    // Format last seen time if available
+    let lastSeenText = '';
+    if (driver.location_updated_at) {
+        const lastSeen = new Date(driver.location_updated_at);
+        const now = new Date();
+        const diffMinutes = Math.floor((now - lastSeen) / (1000 * 60));
+        
+        if (diffMinutes < 1) {
+            lastSeenText = 'Just now';
+        } else if (diffMinutes < 60) {
+            lastSeenText = `${diffMinutes} minutes ago`;
+        } else {
+            const diffHours = Math.floor(diffMinutes / 60);
+            lastSeenText = `${diffHours} hours ago`;
+        }
+    } else {
+        lastSeenText = 'Unknown';
+    }
+    
+    return `
+        <div class="info-window" style="min-width: 200px;">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <h6 class="mb-0"><strong>${driver.name}</strong></h6>
+                <span class="badge" style="background-color: ${statusColor}; color: white;">
+                    ${statusText}
+                </span>
+            </div>
+            <p class="mb-1" style="font-size: 14px;">
+                <strong>📞 Phone:</strong> ${driver.phone}<br>
+                <strong>🚗 Vehicle:</strong> ${driver.car_number || 'Not specified'}<br>
+                <strong>🕒 Last Seen:</strong> ${lastSeenText}<br>
+                <strong>🚙 Type:</strong> ${driver.car_type || 'Unknown'}<br>
+                <strong>🏢 Company:</strong> ${driver.company_name || 'A1 Taxi'}<br>
+                <strong>📍 Zone:</strong> ${driver.zone || 'No zone'}
+            </p>
+            <small class="text-muted">
+                Last updated: ${driver.location_updated_at ? formatDateTime(driver.location_updated_at) : 'Unknown'}
+            </small>
+        </div>
+    `;
+}
+
+function displayDriverList(drivers) {
+    const container = document.getElementById('driver-list-container');
+    
+    if (drivers.length === 0) {
+        container.innerHTML = `
+            <div class="text-center py-3">
+                <i class="bi bi-person-x text-muted"></i>
+                <p class="text-muted small mt-2">No drivers found</p>
+            </div>
+        `;
+        return;
+    }
+    
+    let html = '';
+    drivers.forEach(driver => {
+        const hasLocation = driver.current_lat && driver.current_lng;
+        const statusBadge = getStatusBadge(driver.is_online, driver.out_of_zone, hasLocation);
+        const typeBadge = getTypeBadge(driver.car_type);
+        const companyColor = companyColors[driver.company_name] || companyColors['default'];
+        
+        html += `
+            <div class="driver-item p-2 border-bottom" ${hasLocation ? `onclick="focusOnDriver(${driver.id})"` : ''}>
+                <div class="d-flex align-items-center">
+                    <div class="driver-marker-preview" style="background-color: ${hasLocation ? companyColor : '#6c757d'}; opacity: ${hasLocation ? (driver.out_of_zone ? 0.4 : 0.8) : 0.5}"></div>
+                    <div class="ms-2 flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <h6 class="mb-0 small">${driver.name}</h6>
+                            ${statusBadge}
+                        </div>
+                        <p class="mb-0 small text-muted">
+                            ${driver.phone}<br>
+                            ${driver.car_number || 'N/A'} ${typeBadge}
+                            ${!hasLocation ? '<br><small class="text-warning">📍 Location not available</small>' : ''}
+                        </p>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+}
+
+function focusOnDriver(driverId) {
+    const driver = driversData.find(d => d.id === driverId);
+    if (driver && driver.current_lat && driver.current_lng) {
+        const position = { lat: driver.current_lat, lng: driver.current_lng };
+        map.setCenter(position);
+        map.setZoom(15);
+        
+        // Find and open the marker's info window
+        const marker = markers.find(m => m.getTitle().includes(driver.name));
+        if (marker && marker.infoWindow) {
+            marker.infoWindow.open(map, marker);
+        }
+    }
+}
+
+function applyFilters() {
+    console.log('🔍 Applying filters...');
+    const statusFilter = document.getElementById('statusFilter').value;
+    const companyFilter = document.getElementById('companyFilter').value;
+    const zoneFilter = document.getElementById('zoneFilter').value;
+    const vehicleFilter = document.getElementById('vehicleFilter').value;
+    
+    console.log('🎛️ Filter values:', { statusFilter, companyFilter, zoneFilter, vehicleFilter });
+    
+    filteredDrivers = driversData.filter(driver => {
+        // Status filter
+        if (statusFilter) {
+            if (statusFilter === 'online' && (!driver.is_online || driver.out_of_zone)) return false;
+            if (statusFilter === 'busy' && (driver.is_online && !driver.out_of_zone && driver.current_ride)) return false;
+            if (statusFilter === 'offline' && driver.is_online) return false;
+        }
+        
+        // Company filter
+        if (companyFilter && driver.company_name !== companyFilter) return false;
+        
+        // Zone filter
+        if (zoneFilter && driver.zone !== zoneFilter) return false;
+        
+        // Vehicle filter
+        if (vehicleFilter && driver.car_type !== vehicleFilter) return false;
+        
+        return true;
+    });
+    
+    console.log('✅ Filtered drivers:', filteredDrivers.length, 'out of', driversData.length);
+    console.log('🎯 About to display drivers on map...');
+    displayDriversOnMap(filteredDrivers);
+}
+
+function updateDriverLocationOnMap(locationData) {
+    // Find existing marker for this driver
+    const marker = markers.find(m => m.getTitle().includes(`Driver ID: ${locationData.driver_id}`));
+    
+    if (marker) {
+        // Update existing marker position
+        const newPosition = { lat: locationData.latitude, lng: locationData.longitude };
+        marker.setPosition(newPosition);
+        
+        // Update marker info window content if it exists
+        if (marker.infoWindow) {
+            const driver = driversData.find(d => d.id === locationData.driver_id);
+            if (driver) {
+                // Update driver data
+                driver.current_lat = locationData.latitude;
+                driver.current_lng = locationData.longitude;
+                driver.location_updated_at = locationData.timestamp;
+                driver.is_online = locationData.is_online;
+                driver.zone = locationData.zone;
+                
+                // Update info window content
+                marker.infoWindow.setContent(createInfoWindowContent(driver));
+            }
+        }
+        
+        console.log(`📍 Updated driver ${locationData.driver_id} location on map`);
+    } else {
+        // Driver not currently visible, refresh full list
+        refreshDrivers();
+    }
+}
+
+function showDriverDetails(driverId) {
+    const driver = driversData.find(d => d.id === driverId);
+    if (!driver) {
+        showError('Driver not found');
+        return;
+    }
+    
+    const statusBadge = getStatusBadge(driver.is_online, driver.out_of_zone);
+    const typeBadge = getTypeBadge(driver.car_type);
+    
+    const content = `
+        <div class="row">
+            <div class="col-md-6">
+                <h6>Driver Information</h6>
+                <table class="table table-sm">
+                    <tr><td><strong>Name:</strong></td><td>${driver.name}</td></tr>
+                    <tr><td><strong>Phone:</strong></td><td>${driver.phone}</td></tr>
+                    <tr><td><strong>Status:</strong></td><td>${statusBadge}</td></tr>
+                    <tr><td><strong>Company:</strong></td><td>${driver.company_name || 'N/A'}</td></tr>
+                    <tr><td><strong>Zone:</strong></td><td>${driver.zone || 'No zone'}</td></tr>
+                </table>
+            </div>
+            <div class="col-md-6">
+                <h6>Vehicle Information</h6>
+                <table class="table table-sm">
+                    <tr><td><strong>Type:</strong></td><td>${typeBadge}</td></tr>
+                    <tr><td><strong>Number:</strong></td><td>${driver.car_number || 'N/A'}</td></tr>
+                    <tr><td><strong>Make:</strong></td><td>${driver.car_make || 'N/A'}</td></tr>
+                    <tr><td><strong>Model:</strong></td><td>${driver.car_model || 'N/A'}</td></tr>
+                    <tr><td><strong>Year:</strong></td><td>${driver.car_year || 'N/A'}</td></tr>
+                </table>
+            </div>
+        </div>
+        
+        <div class="row mt-3">
+            <div class="col-md-12">
+                <h6>Location Information</h6>
+                <table class="table table-sm">
+                    <tr><td><strong>Latitude:</strong></td><td>${driver.current_lat || 'N/A'}</td></tr>
+                    <tr><td><strong>Longitude:</strong></td><td>${driver.current_lng || 'N/A'}</td></tr>
+                    <tr><td><strong>Last Update:</strong></td><td>${driver.location_updated_at ? formatDateTime(driver.location_updated_at) : 'N/A'}</td></tr>
+                </table>
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('driver-details-content').innerHTML = content;
+    
+    const modal = new bootstrap.Modal(document.getElementById('driverDetailsModal'));
+    modal.show();
+}
+
+function toggleFilters() {
+    const panel = document.getElementById('filters-panel');
+    if (panel.style.display === 'none') {
+        panel.style.display = 'block';
+    } else {
+        panel.style.display = 'none';
+    }
+}
+
+function toggleDriverList() {
+    const panel = document.getElementById('driver-list-panel');
+    const mapCol = document.querySelector('.col-md-9');
+    
+    if (panel.style.display === 'none') {
+        panel.style.display = 'block';
+        mapCol.className = 'col-md-9';
+    } else {
+        panel.style.display = 'none';
+        mapCol.className = 'col-md-12';
+    }
+    
+    // Trigger map resize
+    google.maps.event.trigger(map, 'resize');
+}
+
+function toggleAutoRefresh() {
+    const btn = document.getElementById('autoRefreshBtn');
+    
+    if (isAutoRefresh) {
+        clearInterval(autoRefreshInterval);
+        isAutoRefresh = false;
+        btn.innerHTML = '<i class="bi bi-pause"></i> Auto Refresh: OFF';
+        btn.classList.remove('btn-success');
+        btn.classList.add('btn-warning');
+    } else {
+        startAutoRefresh();
+        isAutoRefresh = true;
+        btn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Auto Refresh: ON';
+        btn.classList.remove('btn-warning');
+        btn.classList.add('btn-success');
+    }
+}
+
+// Zone Management Functions
+function refreshZones() {
+    const container = document.getElementById('zones-container');
+    container.innerHTML = `
+        <div class="text-center py-3">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-2 text-muted">Loading zones...</p>
+        </div>
+    `;
+    
+    fetch('/admin/api/zones', {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => {
+        if (response.status === 302) {
+            window.location.href = '/admin/login';
+            return;
+        }
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        return response.json();
+    })
+    .then(data => {
+        if (!data) return;
+        if (data.status === 'success') {
+            displayZones(data.data.zones);
+            document.getElementById('zone-count').textContent = data.data.zones.length;
+        } else {
+            showError('Failed to load zones: ' + (data.message || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        console.error('Error loading zones:', error);
+        showError('Network error: ' + error.message);
+    });
+}
+
+function displayZones(zones) {
+    const container = document.getElementById('zones-container');
+    
+    if (zones.length === 0) {
+        container.innerHTML = `
+            <div class="text-center py-3">
+                <i class="bi bi-geo-alt text-muted"></i>
+                <p class="mt-2 text-muted">No zones configured</p>
+                <button class="btn btn-sm btn-primary" onclick="openAddZoneModal()">
+                    <i class="bi bi-plus-circle"></i> Add Zone
+                </button>
+            </div>
+        `;
+        return;
+    }
+    
+    let html = '';
+    zones.forEach(zone => {
+        const statusBadge = zone.is_active ? 
+            '<span class="badge bg-success">Active</span>' : 
+            '<span class="badge bg-secondary">Inactive</span>';
+        
+        html += `
+            <div class="border-bottom p-2">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <h6 class="mb-1">${zone.zone_name} ${statusBadge}</h6>
+                        <small class="text-muted">
+                            ${(zone.center_lat || 0).toFixed(4)}, ${(zone.center_lng || 0).toFixed(4)}
+                        </small>
+                    </div>
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-primary btn-sm" onclick="editZone(${zone.id})">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button class="btn btn-outline-danger btn-sm" onclick="deleteZone(${zone.id}, '${zone.zone_name}')">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+}
+
+function openAddZoneModal() {
+    document.getElementById('zoneModalLabel').textContent = 'Add Zone';
+    document.getElementById('zoneForm').reset();
+    document.getElementById('zoneId').value = '';
+    document.getElementById('isActive').checked = true;
+    
+    // Set default coordinates for Hosur
+    document.getElementById('centerLat').value = '12.7400';
+    document.getElementById('centerLng').value = '77.8253';
+    document.getElementById('radiusKm').value = '5.0';
+    
+    const modal = new bootstrap.Modal(document.getElementById('zoneModal'));
+    modal.show();
+}
+
+function editZone(zoneId) {
+    fetch(`/admin/api/zones/${zoneId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                const zone = data.data;
+                
+                document.getElementById('zoneModalLabel').textContent = 'Edit Zone';
+                document.getElementById('zoneId').value = zone.id;
+                document.getElementById('zoneName').value = zone.zone_name;
+                document.getElementById('centerLat').value = zone.center_lat;
+                document.getElementById('centerLng').value = zone.center_lng;
+                document.getElementById('radiusKm').value = zone.radius_km;
+                document.getElementById('isActive').checked = zone.is_active;
+                
+                const modal = new bootstrap.Modal(document.getElementById('zoneModal'));
+                modal.show();
+            } else {
+                showError('Failed to load zone details');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showError('Network error occurred');
+        });
+}
+
+function deleteZone(zoneId, zoneName) {
+    selectedZoneId = zoneId;
+    document.getElementById('deleteZoneInfo').innerHTML = `<strong>Zone Name:</strong> ${zoneName}`;
+    
+    const modal = new bootstrap.Modal(document.getElementById('deleteZoneModal'));
+    modal.show();
+}
+
+function confirmDeleteZone() {
+    if (!selectedZoneId) {
+        showError('No zone selected for deletion');
+        return;
+    }
+    
+    const confirmBtn = document.getElementById('confirmDeleteBtn');
+    confirmBtn.disabled = true;
+    confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span> Deleting...';
+    
+    fetch(`/admin/api/zones/${selectedZoneId}`, {
+        method: 'DELETE'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === 'success') {
+            showSuccess('Zone deleted successfully');
+            bootstrap.Modal.getInstance(document.getElementById('deleteZoneModal')).hide();
+            refreshZones();
+        } else {
+            showError(data.message || 'Failed to delete zone');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showError('Network error occurred');
+    })
+    .finally(() => {
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = '<i class="bi bi-trash"></i> Delete Zone';
+    });
+}
+
+// Zone visualization on map
+let zoneCircles = [];
+
+function loadZonesOnMap() {
+    fetch('/admin/api/zones')
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                displayZonesOnMap(data.data.zones);
+            }
+        })
+        .catch(error => {
+            console.error('Error loading zones for map:', error);
+        });
+}
+
+function displayZonesOnMap(zones) {
+    // Clear existing zone circles
+    zoneCircles.forEach(circle => circle.setMap(null));
+    zoneCircles = [];
+    
+    console.log('Displaying zones on map:', zones);
+    
+    zones.forEach(zone => {
+        if (zone.center_lat && zone.center_lng && zone.radius_km && zone.radius_km > 0 && map) {
+            console.log(`Adding zone circle: ${zone.zone_name} at (${zone.center_lat}, ${zone.center_lng})`);
+            
+            const zoneCircle = new google.maps.Circle({
+                strokeColor: zone.is_active ? '#28a745' : '#dc3545',
+                strokeOpacity: 0.8,
+                strokeWeight: 3,
+                fillColor: zone.is_active ? '#28a745' : '#dc3545',
+                fillOpacity: 0.2,
+                map: map,
+                center: { lat: zone.center_lat, lng: zone.center_lng },
+                radius: zone.radius_km * 1000, // Convert km to meters
+                clickable: true
+            });
+            
+            // Add zone label that shows on click
+            const zoneLabel = new google.maps.InfoWindow({
+                content: `<div style="color: black; font-weight: bold;">
+                    <strong>${zone.zone_name}</strong><br>
+                    Radius: ${zone.radius_km}km<br>
+                    Status: ${zone.is_active ? 'Active' : 'Inactive'}
+                </div>`,
+                position: { lat: zone.center_lat, lng: zone.center_lng }
+            });
+            
+            zoneCircle.addListener('click', () => {
+                // Close other info windows first
+                zoneCircles.forEach(otherCircle => {
+                    if (otherCircle.infoWindow) {
+                        otherCircle.infoWindow.close();
+                    }
+                });
+                zoneLabel.open(map);
+            });
+            
+            zoneCircle.infoWindow = zoneLabel;
+            zoneCircles.push(zoneCircle);
+        } else {
+            console.warn('Skipping zone due to missing data:', zone);
+        }
+    });
+    
+    console.log(`Total zone circles added: ${zoneCircles.length}`);
+}
+
+function startAutoRefresh() {
+    // Initialize WebSocket for real-time updates
+    initLiveMapWebSocket();
+    
+    // Setup WebSocket event handlers for real-time driver updates
+    window.wsClient.on('driver_location_updated', (data) => {
+        console.log('📍 Driver location updated via WebSocket:', data);
+        updateDriverLocationOnMap(data);
+    });
+    
+    window.wsClient.on('driver_list_updated', (data) => {
+        console.log('👥 Driver list updated via WebSocket:', data);
+        displayDriversOnMap(data.drivers);
+    });
+    
+    // NO POLLING: Pure WebSocket-driven updates only
+    console.log('Live map using WebSocket-only updates (no polling)');
+}
+
+function loadZones() {
+    fetch('/admin/api/zones')
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                const zoneSelect = document.getElementById('zoneFilter');
+                data.data.zones.forEach(zone => {
+                    const option = document.createElement('option');
+                    option.value = zone.zone_name;
+                    option.textContent = zone.zone_name;
+                    zoneSelect.appendChild(option);
+                });
+            }
+        })
+        .catch(error => {
+            console.error('Error loading zones:', error);
+        });
+}
+
+function getStatusBadge(isOnline, outOfZone, hasLocation) {
+    if (!isOnline) {
+        return '<span class="badge bg-secondary">Offline</span>';
+    } else if (!hasLocation) {
+        return '<span class="badge bg-info">Online (No Location)</span>';
+    } else if (outOfZone) {
+        return '<span class="badge bg-warning">Out of Zone</span>';
+    } else {
+        return '<span class="badge bg-success">Online</span>';
+    }
+}
+
+function getTypeBadge(type) {
+    const badges = {
+        'hatchback': '<span class="badge bg-light text-dark">Hatchback</span>',
+        'sedan': '<span class="badge bg-primary">Sedan</span>',
+        'suv': '<span class="badge bg-success">SUV</span>'
+    };
+    return badges[type] || '<span class="badge bg-secondary">Unknown</span>';
+}
+
+function formatDateTime(dateString) {
+    const date = new Date(dateString);
+    return date.toLocaleString();
+}
+
+function showError(message) {
+    // Clear existing error alerts first
+    const existingErrors = document.querySelectorAll('.alert-danger');
+    existingErrors.forEach(alert => alert.remove());
+    
+    const alert = document.createElement('div');
+    alert.className = 'alert alert-danger alert-dismissible fade show';
+    alert.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    const main = document.querySelector('main .pt-3');
+    main.insertBefore(alert, main.firstChild);
+}
+
+function showSuccess(message) {
+    // Clear existing success alerts first
+    const existingAlerts = document.querySelectorAll('.alert-success');
+    existingAlerts.forEach(alert => alert.remove());
+    
+    const alert = document.createElement('div');
+    alert.className = 'alert alert-success alert-dismissible fade show';
+    alert.innerHTML = `
+        <i class="bi bi-check-circle me-2"></i>${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    const main = document.querySelector('main .pt-3');
+    main.insertBefore(alert, main.firstChild);
+}
+
+function showEmptyDriverState() {
+    clearEmptyDriverState(); // Clear any existing empty state
+    
+    const alert = document.createElement('div');
+    alert.className = 'alert alert-info alert-dismissible fade show';
+    alert.id = 'empty-driver-state';
+    alert.innerHTML = `
+        <i class="bi bi-info-circle me-2"></i>
+        No drivers are currently online or available for tracking.
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    const main = document.querySelector('main .pt-3');
+    main.insertBefore(alert, main.firstChild);
+}
+
+function clearEmptyDriverState() {
+    const existingEmptyState = document.getElementById('empty-driver-state');
+    if (existingEmptyState) {
+        existingEmptyState.remove();
+    }
+}
+
+// Initialize page
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize map when page loads
+    if (typeof google !== 'undefined' && google.maps) {
+        initMap();
+    } else {
+        // Wait for Google Maps to be available - it's loaded in the HTML head
+        let checkInterval = setInterval(() => {
+            if (typeof google !== 'undefined' && google.maps) {
+                clearInterval(checkInterval);
+                initMap();
+            }
+        }, 100);
+        
+        // Timeout after 10 seconds
+        setTimeout(() => {
+            clearInterval(checkInterval);
+            console.error('Google Maps failed to load');
+        }, 10000);
+    }
+    
+    // Add zone form submission handler
+    const zoneForm = document.getElementById('zoneForm');
+    if (zoneForm) {
+        zoneForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(this);
+            const saveBtn = document.getElementById('saveZoneBtn');
+            
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span> Saving...';
+            
+            const data = {
+                zone_name: formData.get('zone_name'),
+                center_lat: parseFloat(formData.get('center_lat')),
+                center_lng: parseFloat(formData.get('center_lng')),
+                radius_km: parseFloat(formData.get('radius_km')),
+                is_active: formData.get('is_active') === 'on'
+            };
+            
+            const zoneId = formData.get('zone_id');
+            const isEdit = zoneId && zoneId !== '';
+            
+            const url = isEdit ? `/admin/api/zones/${zoneId}` : '/admin/api/zones';
+            const method = isEdit ? 'PUT' : 'POST';
+            
+            fetch(url, {
+                method: method,
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(data)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showSuccess(isEdit ? 'Zone updated successfully' : 'Zone created successfully');
+                    bootstrap.Modal.getInstance(document.getElementById('zoneModal')).hide();
+                    refreshZones();
+                    loadZonesOnMap(); // Refresh zones on map
+                } else {
+                    showError(data.message || 'Failed to save zone');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showError('Network error occurred');
+            })
+            .finally(() => {
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = '<i class="bi bi-save"></i> Save Zone';
+            });
+        });
+    }
+});
+
+// Cleanup on page unload
+window.addEventListener('beforeunload', function() {
+    if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+    }
+});
+</script>
+
+<!-- Load Google Maps API with error handling -->
+<script>
+// Global error handler for Google Maps API
+window.gm_authFailure = function() {
+    console.warn('Google Maps API authentication failed - billing not enabled');
+    handleMapsUnavailable();
+};
+
+function handleMapsUnavailable() {
+    document.getElementById('map').innerHTML = `
+        <div class="d-flex align-items-center justify-content-center h-100">
+            <div class="text-center">
+                <i class="bi bi-map display-1 text-muted"></i>
+                <p class="mt-3 text-muted">Google Maps not available</p>
+                <p class="text-muted">Please check your API key configuration</p>
+            </div>
+        </div>
+    `;
+}
+
+// Initialize Google Maps or handle gracefully
+function initializeGoogleMaps() {
+    try {
+        if (typeof google !== 'undefined' && google.maps) {
+            initMap();
+        } else {
+            handleMapsUnavailable();
+        }
+    } catch (error) {
+        console.warn('Google Maps initialization failed:', error);
+        handleMapsUnavailable();
+    }
+}
+
+// Load Google Maps API with error handling
+if (typeof google === 'undefined') {
+    const script = document.createElement('script');
+    script.src = 'https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&callback=initializeGoogleMaps';
+    script.async = true;
+    script.defer = true;
+    script.onerror = function() {
+        console.warn('Failed to load Google Maps API');
+        handleMapsUnavailable();
+    };
+    document.head.appendChild(script);
+} else {
+    initializeGoogleMaps();
+}
+</script>
+
+<style>
+.driver-marker-preview {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid #ffffff;
+    flex-shrink: 0;
+}
+
+.driver-item {
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.driver-item:hover {
+    background-color: var(--bs-light);
+}
+
+.info-window {
+    max-width: 250px;
+}
+
+.info-window h6 {
+    color: #495057;
+}
+
+.info-window .badge {
+    font-size: 0.7rem;
+}
+
+#map {
+    border-radius: 8px;
+}
+
+.card {
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+</style>
+{% endblock %}
